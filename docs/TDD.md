@@ -120,7 +120,7 @@ InvariantChecker(seed, replay_hint="").check(nodes: Mapping[int, NodeView], step
   # raises InvariantViolation(invariant, detail, seed, step, replay)
 
 # linearizability.py
-check(history, *, max_ops=None, budget=500_000) -> LinearizabilityResult
+check(history, *, budget=500_000) -> LinearizabilityResult
 
 # shrink.py
 shrink(scenario: Scenario, *, target=None) -> Counterexample | None
@@ -178,8 +178,9 @@ liveness holds under `none` and `light`; legal compaction and legal reconfigurat
 **not** false-positive the checker.
 
 **Negative — the thing being prevented is prevented.** Each of the six injectable bugs
-trips exactly the property it targets (`tests/test_bugs.py`), and again under *directed*
-nemesis campaigns (`tests/test_nemesis.py`). The May-2015 membership bug is reproduced both
+trips the property it targets (`tests/test_bugs.py`), and all but Figure 8, which no search
+here finds and which is replayed by hand, trip it again under *directed* nemesis campaigns
+(`tests/test_nemesis.py`). The May-2015 membership bug is reproduced both
 as a hand-driven mechanism and as an in-the-wild 1000-seed hunt, with the guarded twin
 surviving the identical campaign (`tests/test_membership.py`).
 
@@ -203,7 +204,7 @@ the trace is keyed by `int` or sorted first, but it is not separately proven.
 | An RNG draw is inserted mid-stream by a new feature | Anyone replaying an old seed; every pinned trace | `tests/test_goldens.py` — digest **and** draw-count mismatch | Move the draw to the end of its sequence; rebaseline only if the change was intended, in its own commit |
 | The invariant checker is not generalised in lockstep with a feature (snapshots' compacted prefix, membership's per-node majorities) | Nobody — this is the dangerous one: it presents as a **false green** | Planted-bug tests with fake nodes (`tests/test_invariants.py`, `tests/test_membership.py`) that must still catch a cross-boundary / cross-configuration divergence | Revert the feature; the checker change ships in the same commit as the feature by rule |
 | A client-visible defect that no log invariant can express (stale read, lost acknowledged write, double-applied retry) | The client, in a real system | The linearizability oracle; `bugs.stale_local_reads` is the standing positive control that must be missed by all five invariants and caught only by the oracle | Fix the read path; the oracle test is the regression |
-| The oracle's search budget (500,000 states) is exhausted | The user, as a bogus "NOT LINEARIZABLE" | Nothing — **known defect**, see below | Raise `budget`, or bound with `max_ops` |
+| The oracle's search budget (500,000 states) is exhausted | The user, as a bogus "NOT LINEARIZABLE" | Nothing — **known defect**, see below | Raise `budget` |
 | A hand-authored nemesis schedule is malformed | The user | Total validation before step 0; exit code 2 with the specific field named | Fix the JSON |
 | A counterexample from an *armed* bug prints a replay command that does not reproduce it | Whoever pastes the command | Nothing — the hint carries `--membership` and `--nemesis` but not the bug flags, which have no CLI representation | Only affects deliberately-injected bugs (test-only); a genuine defect's hint is exact |
 | A shrink run reports a different failure from the original | The user | `shrink()` refuses to proceed unless the scenario's signature matches the target, and returns `None` otherwise | Nothing to undo; the shrinker never mutates the live run |

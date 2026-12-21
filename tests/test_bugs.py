@@ -12,9 +12,17 @@ import pytest
 
 from deterministic_raft.bugs import NO_BUGS, Bugs
 from deterministic_raft.cluster import Cluster
-from deterministic_raft.invariants import InvariantViolation
+from deterministic_raft.invariants import InvariantChecker, InvariantViolation
 from deterministic_raft.linearizability import check
-from deterministic_raft.node import AppendReply, Entry, RaftNode
+from deterministic_raft.node import (
+    LEADER,
+    AppendEntries,
+    AppendReply,
+    Entry,
+    RaftNode,
+    RequestVote,
+    VoteReply,
+)
 from deterministic_raft.sim import Simulator
 
 
@@ -69,9 +77,8 @@ class TestInvariantCatchesInjectedBugs:
     def test_drop_commit_term_guard_commits_a_prior_term_entry_by_count(self):
         # The Figure 8 bug: without the 5.4.2 guard, a leader commits an entry from an
         # EARLIER term purely on replica count -- the exact unsafety Raft forbids, because
-        # such an entry can still be overwritten by a future leader. This is deterministic;
-        # the full overwrite is famously rare to hit by random search, so we pin the
-        # mechanism directly (and test_node proves the guard blocks it).
+        # such an entry can still be overwritten by a future leader. This pins the
+        # mechanism; TestFigure8 replays the overwrite and lets the checker catch it.
         guarded = _leader([(1, "old")], NO_BUGS)
         guarded.handle(1, AppendReply(term=2, follower=1, success=True, match_index=1))
         guarded.handle(2, AppendReply(term=2, follower=2, success=True, match_index=1))
@@ -81,6 +88,77 @@ class TestInvariantCatchesInjectedBugs:
         buggy.handle(1, AppendReply(term=2, follower=1, success=True, match_index=1))
         buggy.handle(2, AppendReply(term=2, follower=2, success=True, match_index=1))
         assert buggy.commit_index == 1  # BUG: unsafe prior-term entry committed by count
+
+
+class TestFigure8:
+    """Figure 8 of the paper on five servers, replayed exactly. Random search does not
+    find it, so the messages are delivered by hand, with everything else lost.
+
+    n0 (term 1) leaves "old" on n1 only. n4 wins term 2 without it and takes "new". n0
+    returns in term 3 and copies "old" to n2, so three of five hold it. Counting those
+    copies as a commit is the bug: n4's last entry is newer, so n1, n2 and n3 may still
+    elect it, and it holds no "old"."""
+
+    def _replay(self, bugs):
+        out = []
+        sim = Simulator(1)
+        nodes = {
+            i: RaftNode(i, [p for p in range(5) if p != i], sim,
+                        lambda src, dst, msg: out.append((src, dst, msg)),
+                        lambda kind, detail: None, bugs=bugs)
+            for i in range(5)
+        }
+        checker = InvariantChecker(seed=0)
+
+        def deliver(dst, kind):
+            for item in [m for m in out if m[1] == dst and isinstance(m[2], kind)]:
+                out.remove(item)
+                nodes[dst].handle(item[0], item[2])
+
+        def elect(candidate, voters):
+            nodes[candidate].start_election()
+            for v in voters:
+                deliver(v, RequestVote)
+            deliver(candidate, VoteReply)
+            assert nodes[candidate].role == LEADER
+            out.clear()  # its first heartbeats are lost
+
+        elect(0, [1, 2, 4])
+        assert nodes[0].client_command("old")
+        deliver(1, AppendEntries)
+        out.clear()
+        elect(4, [2, 3])
+        assert nodes[4].client_command("new")
+        out.clear()
+        checker.check(nodes, 1)
+
+        nodes[0].start_election()  # term 2 is spent: its voters chose n4
+        out.clear()
+        elect(0, [1, 2])
+        nodes[0]._broadcast_heartbeats()
+        for _ in range(2):  # n2 refuses once, then n0 backs up and sends "old"
+            deliver(1, AppendEntries)
+            deliver(2, AppendEntries)
+            deliver(0, AppendReply)
+        out.clear()
+        assert [e.command for e in nodes[2].log] == ["old"]
+        checker.check(nodes, 2)  # nothing is broken yet, commit or no commit
+
+        nodes[4].start_election()  # term 3 is spent as well
+        out.clear()
+        elect(4, [1, 2, 3])
+        return nodes, checker
+
+    def test_counting_replicas_of_an_old_entry_is_caught(self):
+        nodes, checker = self._replay(Bugs(drop_commit_term_guard=True))
+        assert nodes[0].commit_index == 1
+        with pytest.raises(InvariantViolation, match="LeaderCompleteness"):
+            checker.check(nodes, 3)
+
+    def test_the_term_guard_makes_the_same_script_safe(self):
+        nodes, checker = self._replay(NO_BUGS)
+        assert nodes[0].commit_index == 0
+        checker.check(nodes, 3)
 
 
 class TestOracleCatchesStaleReads:

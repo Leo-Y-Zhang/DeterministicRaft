@@ -67,20 +67,17 @@ def _apply(store: dict[str, str], op: HistoryEntry) -> tuple[dict[str, str], str
 def check(
     history: list[HistoryEntry],
     *,
-    max_ops: int | None = None,
     budget: int = 500_000,
 ) -> LinearizabilityResult:
     """Decide whether the completed operations of ``history`` are linearizable.
 
-    ``max_ops`` bounds how many (earliest-invoked) completed ops are checked -- a
-    non-linearizable prefix still proves the whole history non-linearizable, so a bounded
-    check remains a sound violation detector for sweeps. ``budget`` caps states explored;
+    There is no way to check only the first N ops, because a prefix proves nothing: a
+    read may have seen a write that was invoked after it and returned before it, and
+    dropping that write makes a legal history look illegal. ``budget`` caps states explored;
     exceeding it returns a non-committal result (linearizable=False, message says so) that
     callers can treat as 'undetermined' rather than a confirmed violation."""
     ops = [o for o in history if o.completed]
     ops.sort(key=lambda o: (o.invoke_step, o.return_step, o.client_id, o.req_id))
-    if max_ops is not None:
-        ops = ops[:max_ops]
     n = len(ops)
     if n == 0:
         return LinearizabilityResult(True, "empty history is trivially linearizable",

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Removed: `linearizability.check(max_ops=...)`.** It checked only the earliest ops
+  and called a violation there proof about the whole history. It is not: a read can
+  return a value written by an op that was invoked after it, and cutting that write
+  off made a legal history fail. Nothing in the repository used it.
+- **Added: Figure 8 as a positive control.** `drop_commit_term_guard` was only checked
+  to commit a prior-term entry; no test showed the checker catching what that leads
+  to. The figure is now replayed message by message: Leader Completeness fires with
+  the guard off, and the same script is safe with it on.
 - **Fixed: RPCs that reach a follower after it compacted.** A delayed AppendEntries
   starting below the snapshot boundary could truncate committed entries; a stale
   InstallSnapshot was acknowledged with a match index covering uncommitted entries
