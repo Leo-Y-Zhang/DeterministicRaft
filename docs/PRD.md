@@ -33,7 +33,7 @@ verifier that cannot be demonstrated to catch anything is worthless, and no amou
 green output distinguishes the two cases.
 
 So the repository carries six deliberately injectable consensus bugs (`deterministic_raft/bugs.py`),
-and each must be caught by exactly the property it breaks — asserted in `tests/test_bugs.py`
+and each must be caught by the property it breaks — asserted in `tests/test_bugs.py`
 and `tests/test_nemesis.py`, not claimed in prose. One of them, `stale_local_reads`, must
 be **missed by every internal invariant** and caught only by the linearizability oracle.
 That bug is the reason the oracle exists as a separate check over the client history

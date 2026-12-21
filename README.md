@@ -128,13 +128,13 @@ the internal invariants structurally cannot express.
 A verifier is only trustworthy if it catches real defects, so `deterministic_raft/bugs.py`
 carries a registry of deliberately-injectable consensus bugs, **all off by
 default** (an armed-with-`NO_BUGS` run is byte-identical to an un-armed one). Each
-is caught by exactly the property it targets:
+is caught by the property it targets:
 
 | Injected bug | Breaks | Caught by |
 |---|---|---|
-| `drop_commit_term_guard` | §5.4.2 Figure 8 (commits a prior-term entry by replica count) | prior-term commit (mechanism pinned) / State Machine Safety |
+| `drop_commit_term_guard` | §5.4.2 Figure 8 (commits a prior-term entry by replica count) | Leader Completeness, with Figure 8 replayed message by message (no random search here finds it) |
 | `vote_for_stale_candidate` | §5.4.1 election restriction | Leader Completeness |
-| `skip_log_consistency` | §5.3 log matching | Log Matching |
+| `skip_log_consistency` | §5.3 log matching | Log Matching, or State Machine Safety when the divergent entry is applied first |
 | `allow_commit_regression` | commit-index monotonicity | Commit Index Monotonic |
 | `stale_local_reads` | reads bypass the log (no leadership check) | **the linearizability oracle only** |
 | `drop_config_commit_guard` | the **real May-2015 membership bug** (see below) | Leader Completeness |
@@ -264,7 +264,7 @@ python -m venv .venv
 .venv/Scripts/python.exe -m pip install -e ".[dev]"   # Windows
 # .venv/bin/python -m pip install -e ".[dev]"          # Linux/macOS
 
-python -m pytest -q              # 489 tests (a longer sweep is marked slow)
+python -m pytest -q              # 491 tests (a longer sweep is marked slow)
 python -m mypy deterministic_raft      # clean (strict)
 python -m ruff check .           # clean
 
@@ -308,7 +308,7 @@ deterministic_raft/
   timeline.py         SVG timeline renderer (no dependencies)
   report.py           self-contained HTML run report
   cli.py              run / check / replay / report
-tests/                490 tests: unit, scenario, invariant sweeps, oracle, shrinker,
+tests/                492 tests: unit, scenario, invariant sweeps, oracle, shrinker,
                       nemesis, crash-restart, snapshots, ReadIndex, membership,
                       determinism goldens
 ```
