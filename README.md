@@ -344,8 +344,8 @@ Deliberately honest about the edges:
   arrives, and with no peers none ever does. Safety holds (trivially); nothing
   progresses. Known defect, written up in `docs/APP_FLOW.md`.
 
-Educational / portfolio project; deterministic simulation testing is the inspiration
-of FoundationDB, TigerBeetle and Jepsen (no affiliation).
+An educational project, inspired by the deterministic simulation testing of
+FoundationDB and TigerBeetle, and by Jepsen (no affiliation).
 
 ## Design documents
 
