@@ -15,12 +15,12 @@ ordinary test suite reports "assertion failed" with no way to see it again. Read
 Raft paper does not fix this either: the paper's five safety properties are stated over
 cluster state at an instant, and nothing in a normal unit test ever evaluates them.
 
-Two people have that problem here. The author, a student implementing Raft from the 2014
+Two people have that problem here. The author, implementing Raft from the 2014
 paper, who wants to know whether the implementation is *actually* safe rather than
 whether it passes a handful of hand-written scenarios — and who needs a failure to be
-reproducible before it is worth debugging. And a reader assessing the work, an engineer
-or an admissions tutor with ten minutes, no context and a healthy suspicion of README
-claims, who needs to check the thing from a clean clone without trusting anybody.
+reproducible before it is worth debugging. And a reader of the code, an engineer
+with ten minutes, no context and a healthy suspicion of README claims, who needs to
+check the thing from a clean clone without trusting anybody.
 
 There are no other users. No deployment, no server, no account system, no data belonging
 to anyone; the "cluster" is five Python objects in one process.
