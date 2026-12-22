@@ -1,22 +1,21 @@
-# DeterministicRaft - Raft consensus, verified by deterministic simulation testing
+# DeterministicRaft
 
 [![CI](https://github.com/Leo-Y-Zhang/DeterministicRaft/actions/workflows/ci.yml/badge.svg)](https://github.com/Leo-Y-Zhang/DeterministicRaft/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
-Proprietary, source-available: read it, run it, check it. See [LICENSE](LICENSE).
 
-A paper-faithful implementation of the Raft consensus algorithm (Ongaro &
-Ousterhout, *In Search of an Understandable Consensus Algorithm*, USENIX ATC
-2014) where the entire cluster runs inside a **seeded discrete-event
-simulator**. Because the simulator owns the clock, the RNG and the network,
-every message drop, delay, reorder, partition and crash is perfectly
-reproducible from a single seed — and the paper's five safety properties are
-machine-checked after *every* simulator step. The non-obvious part: the
-network is not something the tests work around, it *is* the test harness, so
-consensus bugs that normally hide in rare message interleavings get surfaced
-and reproduced on demand.
+Raft, the algorithm that keeps copies of a database in agreement, running inside a simulator that
+controls the clock, the random numbers and the network. Messages are dropped, delayed and reordered,
+nodes crash and the network splits; the paper's five safety properties are checked after **every**
+step, and any failure replays exactly from its seed.
 
-*The name is literal: a Raft implementation whose safety properties are machine-
-verified on every step of every seeded run, rather than argued for in prose.*
+**It finds a real bug.** The way to add or remove a server that the Raft dissertation published in 2014
+could lose committed data; it was corrected in May 2015. With that correction switched off, a search over
+1,000 seeds meets the loss at seed 354, and a shrinker cuts the run down to the few faults that cause it.
+With the correction on, the same steps are refused.
+[The story and the tests](#the-historical-one-the-2015-single-server-membership-bug).
+
+The implementation follows Ongaro and Ousterhout, *In Search of an Understandable Consensus Algorithm*
+(USENIX ATC 2014). Proprietary, source-available: read it, run it, check it. See [LICENSE](LICENSE).
 
 ```
 $ deterministic_raft check --seeds 300 --faults chaos
