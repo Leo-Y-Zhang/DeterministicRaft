@@ -263,7 +263,7 @@ python -m venv .venv
 .venv/Scripts/python.exe -m pip install -e ".[dev]"   # Windows
 # .venv/bin/python -m pip install -e ".[dev]"          # Linux/macOS
 
-python -m pytest -q              # 491 tests (a longer sweep is marked slow)
+python -m pytest -q              # 492 tests (a longer sweep is marked slow)
 python -m mypy deterministic_raft      # clean (strict)
 python -m ruff check .           # clean
 
@@ -307,7 +307,7 @@ deterministic_raft/
   timeline.py         SVG timeline renderer (no dependencies)
   report.py           self-contained HTML run report
   cli.py              run / check / replay / report
-tests/                492 tests: unit, scenario, invariant sweeps, oracle, shrinker,
+tests/                493 tests: unit, scenario, invariant sweeps, oracle, shrinker,
                       nemesis, crash-restart, snapshots, ReadIndex, membership,
                       determinism goldens
 ```
@@ -353,7 +353,8 @@ Written after the fact, from the code rather than from this README:
 [PRD](docs/PRD.md) (problem, scope, rejected alternatives) ·
 [TDD](docs/TDD.md) (architecture as built, the determinism contract, failure modes) ·
 [App Flow](docs/APP_FLOW.md) (the CLI surface, every state, the exit codes) ·
-[Design Brief](docs/DESIGN_BRIEF.md) (the timeline and report, with measured contrast).
+[Design Brief](docs/DESIGN_BRIEF.md) (the timeline and report, with measured contrast) ·
+[Principles](PRINCIPLES.md) (one page: promises, rules of the code, threat model).
 
 ## Roadmap
 
