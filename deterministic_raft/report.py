@@ -53,10 +53,15 @@ def render_report(
               + (f" --nemesis '{nemesis.to_json()}'"
                  if nemesis is not None and nemesis.ops else ""))
     committed = max((n["commit_index"] for n in result.final), default=0)
-    ok = verdict.linearizable
+    if verdict.undetermined:
+        # styled here, not in _CSS, so that every other page keeps its bytes
+        badge = '<span class="verdict" style="background:#fff4e0;color:#8a5a00">UNDETERMINED'
+    elif verdict.linearizable:
+        badge = '<span class="verdict pass">LINEARIZABLE'
+    else:
+        badge = '<span class="verdict fail">NOT LINEARIZABLE'
     verdict_html = (
-        f'<span class="verdict {"pass" if ok else "fail"}">'
-        f'{"LINEARIZABLE" if ok else "NOT LINEARIZABLE"}</span>'
+        f'{badge}</span>'
         f'&nbsp;<span style="color:#777">{html.escape(verdict.message)}</span>'
     )
 

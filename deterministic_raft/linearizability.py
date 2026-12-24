@@ -41,6 +41,8 @@ class LinearizabilityResult:
     linearization: list[HistoryEntry] | None = None
     stuck: list[HistoryEntry] | None = None
     checked_ops: int = 0
+    # the search gave up before it knew: neither "yes" nor a violation
+    undetermined: bool = False
 
     def __bool__(self) -> bool:
         return self.linearizable
@@ -74,8 +76,9 @@ def check(
     There is no way to check only the first N ops, because a prefix proves nothing: a
     read may have seen a write that was invoked after it and returned before it, and
     dropping that write makes a legal history look illegal. ``budget`` caps states explored;
-    exceeding it returns a non-committal result (linearizable=False, message says so) that
-    callers can treat as 'undetermined' rather than a confirmed violation."""
+    exceeding it returns ``undetermined=True``, a third verdict beside yes and no:
+    ``linearizable`` is False then too, so ask for ``undetermined`` before calling it a
+    violation."""
     ops = [o for o in history if o.completed]
     ops.sort(key=lambda o: (o.invoke_step, o.return_step, o.client_id, o.req_id))
     n = len(ops)
@@ -140,7 +143,7 @@ def check(
         if explored > budget:
             return LinearizabilityResult(
                 False, f"search budget ({budget}) exhausted; result undetermined",
-                stuck=None, checked_ops=n)
+                stuck=None, checked_ops=n, undetermined=True)
         stack.append([new_store, new_pending, None, 0, [*path, i]])
 
     placed = set(deepest)

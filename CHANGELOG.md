@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Fixed: `run`, `check` and `replay` never asked what the clients saw.** They printed
+  `violations=0` after the invariants alone, although a stale read is visible only in the
+  client history. All commands now run the linearizability check on every run (a hundred
+  chaos seeds: 5 s, of which the check is under 0.1 s) and end with 1 when it fails;
+  `report` printed the answer and ended with success.
+- **Added: a third verdict, `undetermined`**, with exit code 3, for a client-history search
+  that ran out of budget. It was shown as a violation, and the shrinker would have shrunk it.
+- **Changed: `--seeds`, `--steps` and `--nodes` below 1 are usage errors.** They checked
+  nothing and ended with success.
 - **Removed: `linearizability.check(max_ops=...)`.** It checked only the earliest ops
   and called a violation there proof about the whole history. It is not: a read can
   return a value written by an op that was invoked after it, and cutting that write

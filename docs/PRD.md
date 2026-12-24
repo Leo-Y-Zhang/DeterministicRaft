@@ -58,7 +58,7 @@ Each of these is a command, from a clean clone.
 - [x] What *clients* saw is checked independently of what the logs did, by a
       linearizability oracle over the recorded client history
       (`deterministic_raft/linearizability.py`).
-- [x] The whole gate is one CI job: ruff, mypy `--strict`, 471 pytest tests, a 100-seed
+- [x] The whole gate is one CI job: ruff, mypy `--strict`, 512 pytest tests, a 100-seed
       chaos sweep and a replay-determinism check.
 
 ## Requirements
@@ -131,15 +131,11 @@ Revocation does not apply, because there is no access to revoke. That is recorde
 explicitly so a future version that grows a server surface has to come back and change
 this line.
 
-## A known defect, recorded rather than quietly fixed
+## Three verdicts, not two
 
-Budget exhaustion is reported as a violation. `linearizability.check` returns
-`linearizable=False` with the message "search budget exhausted; result undetermined", and
-`shrink.failure_signature` maps any non-linearizable result to the signature
-`"nonlinearizable"`. An undetermined search would therefore be shrunk as if it were a
-real counterexample.
-
-No run in the current corpus reaches the 500,000-state budget, so this has never fired.
-The correct design is a third verdict — `linearizable` / `not linearizable` /
-`undetermined` — with the callers branching on it.
+The search over a client history can say yes, say no, or run out of budget. The third is
+`undetermined`: `LinearizabilityResult.undetermined` is set, the commands print it as
+itself and exit 3, the report shows its own badge, and the shrinker does not shrink it. No
+run in the current corpus reaches the 500,000-state budget; the tests lower it
+(`tests/test_verdicts.py`).
 

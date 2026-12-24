@@ -20,11 +20,12 @@ The implementation follows Ongaro and Ousterhout, *In Search of an Understandabl
 ```
 $ deterministic_raft check --seeds 300 --faults chaos
 deterministic_raft check: seeds 0..299 nodes=5 faults=chaos steps=5000
-seeds=300 faults=chaos invariant_checks=1500000 violations=0
+seeds=300 faults=chaos invariant_checks=1500000 client_ops_checked=8200 violations=0 undetermined=0
 ```
 
 That is 1.5 million invariant checks (300 adversarial network schedules x
-5000 steps) with zero violations. When an invariant *does* fail during
+5000 steps) with zero violations, and 8,200 client operations whose answers fit one
+legal order per run. When an invariant *does* fail during
 development, the run prints its seed and step, and `deterministic_raft replay --seed N`
 reproduces the failure byte-for-byte. The technique — deterministic
 simulation testing — is the one FoundationDB and TigerBeetle use for real
@@ -45,6 +46,7 @@ $ deterministic_raft run --nodes 5 --seed 47 --faults chaos --steps 20000
 ...
 commands: submitted=129 committed=126 config_changes=0
 invariants: OK (20000 checks, one after every step)
+client view: linearizable (126 operations checked)
 trace digest: sha256:e922a29bdf03d040afcd645957631d08ab8f1f565d0a286b7fd9c0fef9e1df00
 final logs:
   n0 up   role=leader    term=176 commit=126  applied=126  len=128  log sha256:8be4055887f1
@@ -263,7 +265,7 @@ python -m venv .venv
 .venv/Scripts/python.exe -m pip install -e ".[dev]"   # Windows
 # .venv/bin/python -m pip install -e ".[dev]"          # Linux/macOS
 
-python -m pytest -q              # 492 tests (a longer sweep is marked slow)
+python -m pytest -q              # 512 tests (a longer sweep is marked slow)
 python -m mypy deterministic_raft      # clean (strict)
 python -m ruff check .           # clean
 
@@ -282,8 +284,11 @@ timeline above) lives at `docs/showcase-report.html`.
 The `deterministic_raft` console script is installed by the editable install; the same
 commands run via `python -m deterministic_raft ...` without it.
 
-Exit codes: `0` success / no violations, `1` invariant violation (with seed
-and step), `2` usage error.
+Exit codes: `0` success / no violations, `1` a violation (an invariant, or clients
+that saw something no single copy could have answered), `2` usage error, `3`
+undetermined: no violation, but the search over a client history gave up. A count
+below 1 (`--seeds`, `--steps`, `--nodes`) is a usage error, because nothing would be
+checked.
 
 ## Architecture
 
@@ -307,7 +312,7 @@ deterministic_raft/
   timeline.py         SVG timeline renderer (no dependencies)
   report.py           self-contained HTML run report
   cli.py              run / check / replay / report
-tests/                493 tests: unit, scenario, invariant sweeps, oracle, shrinker,
+tests/                513 tests: unit, scenario, invariant sweeps, oracle, shrinker,
                       nemesis, crash-restart, snapshots, ReadIndex, membership,
                       determinism goldens
 ```

@@ -1,7 +1,7 @@
 # App Flow — the DeterministicRaft command line
 
 No GUI, no interactive prompt. The user-facing surface is one console script with four
-subcommands, two file artefacts and three exit codes. It is documented exhaustively here
+subcommands, two file artefacts and four exit codes. It is documented exhaustively here
 because for a verification tool the *output* is the product: a violation that cannot be
 reproduced from what was printed is a bug report nobody can act on. Every transcript below
 is real output from the shipped version.
@@ -49,11 +49,11 @@ invocation of the shipped binary can turn a defect on.
 ```
 $ deterministic_raft check --seeds 100 --faults chaos
 deterministic_raft check: seeds 0..99 nodes=5 faults=chaos steps=5000
-seeds=100 faults=chaos invariant_checks=500000 violations=0
+seeds=100 faults=chaos invariant_checks=500000 client_ops_checked=2754 violations=0 undetermined=0
 ```
 
-**`run`** takes one seed in detail: message and fault counts, the trace digest, and the
-final state of every node.
+**`run`** takes one seed in detail: message and fault counts, the verdict on what the
+clients saw, the trace digest, and the final state of every node.
 
 **`replay --seed N`** makes the determinism claim checkable. It runs the same configuration
 twice and compares the two event traces byte for byte.
@@ -71,12 +71,20 @@ carrying the exact command that reproduces the run.
 
 ## Every state of every command
 
-| Command | Nothing to do | Clean | Violation | Usage error |
-|---|---|---|---|---|
-| `run` | `--steps 0` prints a complete, honest zero report (`0 checks`, empty-string digest `e3b0c442…`) rather than nothing | full summary + final logs, exit **0**; with `--timeline`, `timeline written: <path>` | `INVARIANT VIOLATION: [name] detail (seed=… step=…) -- reproduce with: …`, exit **1** | exit **2** |
-| `check` | `--seeds 0` prints the totals line with zeroes | `seeds=N … violations=0`, exit **0** | one `seed N: VIOLATION …` line per failing seed, then `reproduce the first failure with:` and the command, exit **1** | exit **2** |
-| `replay` | — | both digests plus `replay verified: N trace events, byte-identical`, exit **0** | either attempt raising ⇒ `attempt K: INVARIANT VIOLATION: …`; or `replay FAILED: traces differ`, which means a determinism bug in DeterministicRaft itself, exit **1** | exit **2** |
-| `report` | — | `report written: <path> (linearizable=True, N ops checked)`, exit **0** | violation before the page is written ⇒ nothing written, exit **1** | exit **2** |
+| Command | Clean | Violation | Usage error |
+|---|---|---|---|
+| `run` | full summary + final logs, exit **0**; with `--timeline`, `timeline written: <path>` | `INVARIANT VIOLATION: [name] detail (seed=… step=…) -- reproduce with: …`, or the summary with `client view: NOT LINEARIZABLE (…) -- reproduce with: …`, exit **1** | exit **2** |
+| `check` | `seeds=N … violations=0 undetermined=0`, exit **0** | one `seed N: VIOLATION …` line per failing seed, then `reproduce the first failure with:` and the command, exit **1** | exit **2** |
+| `replay` | both digests plus `replay verified: N trace events, byte-identical`, exit **0** | either attempt raising ⇒ `attempt K: INVARIANT VIOLATION: …`; or `replay FAILED: traces differ`, which means a determinism bug in DeterministicRaft itself; or a client view that is not linearizable, exit **1** | exit **2** |
+| `report` | `report written: <path>` and the client view, exit **0** | an invariant fails before the page is written ⇒ nothing written; a client view that is not linearizable ⇒ the page is written and says so; exit **1** | exit **2** |
+
+All four have one more state. When the search over a client history runs out of budget, the
+line reads `client view: UNDETERMINED (…)` and the command exits **3**: nobody knows, so it
+is not called a violation, and not called clean. In `check` a violation in another seed
+comes first, and the exit code is 1.
+
+A count below 1 (`--seeds`, `--steps`, `--nodes`) is a usage error. A run of nothing used
+to end with success and a row of zeroes, which a script reads as "checked".
 
 Usage errors are total and early. Two layers produce them, both exiting 2:
 
@@ -112,7 +120,10 @@ stateDiagram-v2
     Construct --> Stepping
     Stepping --> Stepping: one event, then all invariants
     Stepping --> Violation: an invariant fails (exit 1)
-    Stepping --> Summary: step budget reached (exit 0)
+    Stepping --> Summary: step budget reached
+    Summary --> Violation: client view not linearizable (exit 1)
+    Summary --> Undetermined: client-view search gave up (exit 3)
+    Summary --> Clean: client view linearizable (exit 0)
     Summary --> Artefact: --timeline / report
     Violation --> Replay: paste the printed command
     Replay --> Shrink: shrink() in a script
@@ -126,7 +137,7 @@ because each pass is strictly smaller: ddmin returns a 1-minimal fault set, then
 budget is binary-searched down to the earliest step at which the same failure signature
 still fires.
 
-## Two dead ends, both honest
+## One dead end, stated
 
 **A single-node cluster never commits.** `deterministic_raft run --nodes 1` elects `n0` leader
 and accepts client commands, but `_advance_commit` is only ever called from
@@ -138,14 +149,8 @@ cannot reach but a library caller could construct via `initial_voters`. This is 
 defect, recorded here and in the TDD rather than papered over. The fix is to attempt a
 commit after a leader's own append, not only on a reply.
 
-**The oracle's search budget produces a verdict the user cannot act on.** Exhausting
-500,000 states prints `NOT LINEARIZABLE` with the message "search budget exhausted; result
-undetermined". A user reading only the badge would chase a violation that may not exist. No
-current configuration reaches the budget; the fix is a three-valued verdict.
-
-Neither is a state a user can get *stuck* in — every command still terminates and returns
-an exit code — but in both the output is less useful than it looks, which is the same
-defect class.
+It is not a state a user can get *stuck* in — the command still terminates and returns an
+exit code — but the output is less useful than it looks.
 
 ## Scripting and accessibility
 
@@ -153,7 +158,7 @@ No ANSI colour anywhere in the CLI output, verified by the absence of escape seq
 the source. Nothing is conveyed by colour, so the tool reads identically in a pipe, a log
 file, a CI transcript and a screen reader.
 
-Exit codes are the machine-readable channel — `0` clean, `1` violation, `2` usage error —
+Exit codes are the machine-readable channel — `0` clean, `1` violation, `2` usage error, `3` undetermined —
 and CI depends on exactly that and nothing else. Every number printed is also available
 structurally through `RunResult.stats`, for callers who would rather not parse text. The
 columns in `final logs` are fixed-width and stable across runs, so a diff between two runs
