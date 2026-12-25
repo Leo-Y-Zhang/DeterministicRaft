@@ -29,6 +29,9 @@ from .invariants import InvariantViolation
 from .linearizability import check
 from .nemesis import NemesisSchedule
 
+# The client-history search gave up before it knew: not a failure, and not a clean run.
+UNDETERMINED = "undetermined"
+
 
 @dataclass(frozen=True)
 class Scenario:
@@ -99,13 +102,17 @@ def _cluster(scenario: Scenario) -> Cluster:
 
 def failure_signature(scenario: Scenario) -> str | None:
     """Run the scenario and classify its failure: the invariant name if one fired,
-    "nonlinearizable" if the client history is not linearizable, else None."""
+    "nonlinearizable" if the client history is not linearizable, UNDETERMINED if that
+    search ran out of budget, else None."""
     cluster = _cluster(scenario)
     try:
         cluster.run(scenario.steps)
     except InvariantViolation as violation:
         return violation.invariant
-    return None if check(cluster.history).linearizable else "nonlinearizable"
+    verdict = check(cluster.history)
+    if verdict.undetermined:
+        return UNDETERMINED
+    return None if verdict.linearizable else "nonlinearizable"
 
 
 def _fault_count(scenario: Scenario) -> int:
@@ -143,10 +150,11 @@ def _min_steps(scenario: Scenario, target: str) -> int:
 
 def shrink(scenario: Scenario, *, target: str | None = None) -> Counterexample | None:
     """Delta-debug ``scenario`` to a minimal reproduction of its failure (or the given
-    ``target`` failure). Returns None if the scenario does not fail."""
+    ``target`` failure). Returns None if the scenario does not fail, or if nobody can say
+    whether it does."""
     signature = failure_signature(scenario)
     target = target or signature
-    if signature is None or signature != target:
+    if signature in (None, UNDETERMINED) or signature != target:
         return None
 
     original_steps = scenario.steps

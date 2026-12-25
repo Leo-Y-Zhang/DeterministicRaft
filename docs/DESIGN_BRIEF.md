@@ -31,7 +31,7 @@ point at a pixel and say "that election, there".
 It must never feel like a status page. No gauges, no traffic lights, no smoothing, no
 "health score". If a run was ugly, the picture is ugly, because the ugly part is the
 evidence. The only judgement the report renders is the linearizability verdict, and that is
-a factual PASS/FAIL badge with the oracle's own message beside it.
+a factual badge (yes, no, or undetermined) with the oracle's own message beside it.
 
 ## Two readers, both with about a minute
 
@@ -78,6 +78,7 @@ to understand the structure.
 | muted | `#555` (h2), `#777` (subtitle), `#888` (card labels), `#aaa` (footer) | report |
 | success | `#1e7e34` on `#e6f4ea` | LINEARIZABLE pill |
 | danger | `#c62828` on `#fdecea` | NOT LINEARIZABLE pill |
+| unknown | `#8a5a00` on `#fff4e0` | UNDETERMINED pill |
 | term identity | 8-colour categorical palette (Tableau-10 derived), cycling | SVG bars |
 | crashed | `#c8c8c8` | SVG bars |
 | election / partition | `#e15759` | SVG triangle, band |

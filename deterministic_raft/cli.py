@@ -10,10 +10,14 @@ All four commands also take --membership (single-server membership churn mode) a
 see deterministic_raft/nemesis.py). A violation replay hint quotes the schedule back verbatim,
 so a nemesis-driven failure reproduces byte-for-byte from its printed command.
 
+Every command asks both oracles: the invariants inside the nodes after every step, and
+whether what the clients saw is linearizable (it costs less than a hundredth of the run).
+
 Exit codes:
-  0  success (run clean / all invariants held / replay identical)
-  1  an invariant violation was detected (the message contains the replay command)
-  2  usage error (bad arguments; argparse default)
+  0  success (all invariants held, client view linearizable, replay identical)
+  1  a violation of either kind (the message contains the replay command)
+  2  usage error (bad arguments, a count below 1; argparse default)
+  3  undetermined: no violation, but a client-view search ran out of budget
 """
 
 from __future__ import annotations
@@ -25,7 +29,7 @@ from typing import cast
 from . import __version__
 from .cluster import Cluster, RunResult
 from .invariants import InvariantViolation
-from .linearizability import check
+from .linearizability import LinearizabilityResult, check
 from .nemesis import NemesisSchedule
 from .report import render_report
 from .timeline import render_timeline
@@ -33,15 +37,36 @@ from .timeline import render_timeline
 EXIT_OK = 0
 EXIT_VIOLATION = 1
 EXIT_USAGE = 2
+EXIT_UNDETERMINED = 3
 
 
 def _execute(nodes: int, seed: int, faults: str, steps: int, membership: bool = False,
-             nemesis: NemesisSchedule | None = None) -> RunResult:
-    return Cluster(num_nodes=nodes, seed=seed, faults=faults, membership=membership,
-                   nemesis=nemesis).run(steps)
+             nemesis: NemesisSchedule | None = None,
+             ) -> tuple[RunResult, LinearizabilityResult, str]:
+    """One run, the verdict on what its clients saw, and the command that replays it."""
+    cluster = Cluster(num_nodes=nodes, seed=seed, faults=faults, membership=membership,
+                      nemesis=nemesis)
+    result = cluster.run(steps)
+    return result, check(cluster.history), cluster.checker.replay_hint
 
 
-def _print_result(result: RunResult) -> None:
+def _exit_code(verdict: LinearizabilityResult) -> int:
+    if verdict.undetermined:
+        return EXIT_UNDETERMINED
+    return EXIT_OK if verdict.linearizable else EXIT_VIOLATION
+
+
+def _client_view(verdict: LinearizabilityResult, replay: str) -> str:
+    if verdict.undetermined:
+        return f"client view: UNDETERMINED ({verdict.message})"
+    if not verdict.linearizable:
+        return f"client view: NOT LINEARIZABLE ({verdict.message}) -- reproduce with: {replay}"
+    if not verdict.checked_ops:
+        return "client view: nothing to check (no client operation completed)"
+    return f"client view: linearizable ({verdict.checked_ops} operations checked)"
+
+
+def _print_result(result: RunResult, verdict: LinearizabilityResult, replay: str) -> None:
     s = result.stats
     print(f"virtual time: {result.virtual_time} ms  ({result.steps} steps)")
     print(f"messages: sent={s['sent']} delivered={s['delivered']} "
@@ -53,6 +78,7 @@ def _print_result(result: RunResult) -> None:
     print(f"commands: submitted={s['commands_submitted']} committed={committed} "
           f"config_changes={s['config_changes']}")
     print(f"invariants: OK ({s['invariant_checks']} checks, one after every step)")
+    print(_client_view(verdict, replay))
     print(f"trace digest: sha256:{result.digest}")
     print("final logs:")
     for n in result.final:
@@ -66,12 +92,12 @@ def cmd_run(args: argparse.Namespace) -> int:
     print(f"deterministic_raft run: nodes={args.nodes} seed={args.seed} "
           f"faults={args.faults} steps={args.steps}")
     try:
-        result = _execute(args.nodes, args.seed, args.faults, args.steps, args.membership,
-                          args.nemesis)
+        result, verdict, replay = _execute(args.nodes, args.seed, args.faults, args.steps,
+                                           args.membership, args.nemesis)
     except InvariantViolation as violation:
         print(f"INVARIANT VIOLATION: {violation}")
         return EXIT_VIOLATION
-    _print_result(result)
+    _print_result(result, verdict, replay)
     if args.timeline:
         svg = render_timeline(result.events, result.num_nodes, result.virtual_time,
                               title=(f"DeterministicRaft seed={result.seed} faults={result.faults} "
@@ -79,29 +105,38 @@ def cmd_run(args: argparse.Namespace) -> int:
         with open(args.timeline, "w", encoding="utf-8", newline="\n") as f:
             f.write(svg)
         print(f"timeline written: {args.timeline}")
-    return EXIT_OK
+    return _exit_code(verdict)
 
 
 def cmd_check(args: argparse.Namespace) -> int:
     print(f"deterministic_raft check: seeds 0..{args.seeds - 1} nodes={args.nodes} "
           f"faults={args.faults} steps={args.steps}")
-    violations: list[InvariantViolation] = []
-    checks = 0
+    replays: list[str] = []  # one per violation, the first is printed at the end
+    checks = client_ops = undetermined = 0
     for seed in range(args.seeds):
         try:
-            result = _execute(args.nodes, seed, args.faults, args.steps, args.membership,
-                              args.nemesis)
-            checks += result.stats["invariant_checks"]
+            result, verdict, replay = _execute(args.nodes, seed, args.faults, args.steps,
+                                               args.membership, args.nemesis)
         except InvariantViolation as violation:
-            violations.append(violation)
+            replays.append(violation.replay)
             print(f"  seed {seed}: VIOLATION {violation}")
+            continue
+        checks += result.stats["invariant_checks"]
+        client_ops += verdict.checked_ops
+        if verdict.undetermined:
+            undetermined += 1
+            print(f"  seed {seed}: {_client_view(verdict, replay)}")
+        elif not verdict.linearizable:
+            replays.append(replay)
+            print(f"  seed {seed}: VIOLATION {_client_view(verdict, replay)}")
     print(f"seeds={args.seeds} faults={args.faults} invariant_checks={checks} "
-          f"violations={len(violations)}")
-    if violations:
+          f"client_ops_checked={client_ops} "
+          f"violations={len(replays)} undetermined={undetermined}")
+    if replays:
         print("reproduce the first failure with:")
-        print(f"  {violations[0].replay}")
+        print(f"  {replays[0]}")
         return EXIT_VIOLATION
-    return EXIT_OK
+    return EXIT_UNDETERMINED if undetermined else EXIT_OK
 
 
 def cmd_replay(args: argparse.Namespace) -> int:
@@ -116,7 +151,7 @@ def cmd_replay(args: argparse.Namespace) -> int:
         except InvariantViolation as violation:
             print(f"attempt {attempt}: INVARIANT VIOLATION: {violation}")
             return EXIT_VIOLATION
-    a, b = outcomes
+    (a, verdict, replay), (b, _, _) = outcomes  # equal traces, equal client histories
     identical = a.trace == b.trace
     print(f"attempt 1 digest: sha256:{a.digest}")
     print(f"attempt 2 digest: sha256:{b.digest}")
@@ -124,31 +159,29 @@ def cmd_replay(args: argparse.Namespace) -> int:
         print("replay FAILED: traces differ")
         return EXIT_VIOLATION
     print(f"replay verified: {len(a.trace)} trace events, byte-identical")
-    _print_result(a)
-    return EXIT_OK
+    _print_result(a, verdict, replay)
+    return _exit_code(verdict)
 
 
 def cmd_report(args: argparse.Namespace) -> int:
     """Run once and write a self-contained HTML report (summary + timeline + verdict)."""
     print(f"deterministic_raft report: nodes={args.nodes} seed={args.seed} "
           f"faults={args.faults} steps={args.steps}")
-    cluster = Cluster(num_nodes=args.nodes, seed=args.seed, faults=args.faults,
-                      membership=args.membership, nemesis=args.nemesis)
     try:
-        result = cluster.run(args.steps)
+        result, verdict, replay = _execute(args.nodes, args.seed, args.faults, args.steps,
+                                           args.membership, args.nemesis)
     except InvariantViolation as violation:
         print(f"INVARIANT VIOLATION: {violation}")
         return EXIT_VIOLATION
-    verdict = check(cluster.history)
     svg = render_timeline(result.events, result.num_nodes, result.virtual_time,
                           title=(f"DeterministicRaft seed={result.seed} faults={result.faults} "
                                  f"nodes={result.num_nodes} steps={result.steps}"))
     with open(args.out, "w", encoding="utf-8", newline="\n") as f:
         f.write(render_report(result, verdict, svg,
                               membership=args.membership, nemesis=args.nemesis))
-    print(f"report written: {args.out}  (linearizable={verdict.linearizable}, "
-          f"{verdict.checked_ops} ops checked)")
-    return EXIT_OK
+    print(f"report written: {args.out}")
+    print(_client_view(verdict, replay))
+    return _exit_code(verdict)
 
 
 def _nemesis_arg(text: str) -> NemesisSchedule:
@@ -159,20 +192,28 @@ def _nemesis_arg(text: str) -> NemesisSchedule:
         raise argparse.ArgumentTypeError(str(exc)) from exc
 
 
+def _count(text: str) -> int:
+    """argparse type for a count: with none of something, nothing would be checked."""
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"must be at least 1, not {value}")
+    return value
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="deterministic_raft",
         description="Educational Raft verified by deterministic simulation testing.",
-        epilog="exit codes: 0 ok, 1 invariant violation, 2 usage error",
+        epilog="exit codes: 0 ok, 1 violation, 2 usage error, 3 undetermined",
     )
     parser.add_argument("--version", action="version", version=f"deterministic_raft {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     def common(p: argparse.ArgumentParser, steps_default: int) -> None:
-        p.add_argument("--nodes", type=int, default=5, help="cluster size (default 5)")
+        p.add_argument("--nodes", type=_count, default=5, help="cluster size (default 5)")
         p.add_argument("--faults", choices=["none", "light", "chaos"], default="none",
                        help="fault profile (default none)")
-        p.add_argument("--steps", type=int, default=steps_default,
+        p.add_argument("--steps", type=_count, default=steps_default,
                        help=f"simulator steps (default {steps_default})")
         p.add_argument("--membership", action="store_true",
                        help="membership mode: start with one server outside the "
@@ -189,8 +230,8 @@ def build_parser() -> argparse.ArgumentParser:
                        help="write an SVG timeline of the run")
     p_run.set_defaults(fn=cmd_run)
 
-    p_check = sub.add_parser("check", help="invariant sweep across many seeds")
-    p_check.add_argument("--seeds", type=int, default=300,
+    p_check = sub.add_parser("check", help="sweep many seeds: invariants and client view")
+    p_check.add_argument("--seeds", type=_count, default=300,
                          help="number of seeds to sweep, 0..N-1 (default 300)")
     common(p_check, 5_000)
     p_check.set_defaults(fn=cmd_check)
