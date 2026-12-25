@@ -56,6 +56,8 @@ def render_report(
     if verdict.undetermined:
         # styled here, not in _CSS, so that every other page keeps its bytes
         badge = '<span class="verdict" style="background:#fff4e0;color:#8a5a00">UNDETERMINED'
+    elif verdict.linearizable and not verdict.checked_ops:
+        badge = '<span class="verdict" style="background:#fff4e0;color:#8a5a00">NOTHING CHECKED'
     elif verdict.linearizable:
         badge = '<span class="verdict pass">LINEARIZABLE'
     else:

@@ -9,6 +9,10 @@
   `report` printed the answer and ended with success.
 - **Added: a third verdict, `undetermined`**, with exit code 3, for a client-history search
   that ran out of budget. It was shown as a violation, and the shrinker would have shrunk it.
+- **Fixed: a sweep in which no client got an answer ended with success.** `check --nodes 1`
+  printed `client_ops_checked=0 violations=0` and exit code 0. It now says in how many runs
+  nothing was checked, and ends with 4 when that is all of them. The page of `report` says
+  `NOTHING CHECKED` for such a run; it said `LINEARIZABLE`.
 - **Changed: `--seeds`, `--steps` and `--nodes` below 1 are usage errors.** They checked
   nothing and ended with success.
 - **Removed: `linearizability.check(max_ops=...)`.** It checked only the earliest ops

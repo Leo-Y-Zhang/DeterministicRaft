@@ -1,7 +1,7 @@
 # App Flow — the DeterministicRaft command line
 
 No GUI, no interactive prompt. The user-facing surface is one console script with four
-subcommands, two file artefacts and four exit codes. It is documented exhaustively here
+subcommands, two file artefacts and five exit codes. It is documented exhaustively here
 because for a verification tool the *output* is the product: a violation that cannot be
 reproduced from what was printed is a bug report nobody can act on. Every transcript below
 is real output from the shipped version.
@@ -83,6 +83,11 @@ line reads `client view: UNDETERMINED (…)` and the command exits **3**: nobody
 is not called a violation, and not called clean. In `check` a violation in another seed
 comes first, and the exit code is 1.
 
+`check` has a fifth. A run can be too short for any client to get an answer. The sweep then
+adds `nothing checked in 5 of 300 runs: no client got an answer`, and when that is so in
+every run it exits **4**: `violations=0` would mean nothing. A single `run`, `replay` or
+`report` says that there was nothing to check, and exits 0.
+
 A count below 1 (`--seeds`, `--steps`, `--nodes`) is a usage error. A run of nothing used
 to end with success and a row of zeroes, which a script reads as "checked".
 
@@ -123,6 +128,7 @@ stateDiagram-v2
     Stepping --> Summary: step budget reached
     Summary --> Violation: client view not linearizable (exit 1)
     Summary --> Undetermined: client-view search gave up (exit 3)
+    Summary --> NothingChecked: check without one client answer (exit 4)
     Summary --> Clean: client view linearizable (exit 0)
     Summary --> Artefact: --timeline / report
     Violation --> Replay: paste the printed command
@@ -143,7 +149,7 @@ still fires.
 and accepts client commands, but `_advance_commit` is only ever called from
 `_on_append_reply` — with no peers, no reply ever arrives, so the commit index stays at 0
 forever. Verified: 5000 steps, `submitted=3 committed=0`, `len=3`. Safety invariants hold
-trivially, so nothing reports a problem; the run simply does nothing. The same stall would
+trivially, so `run` reports no problem; only `check` ends with 4, nothing checked. The same stall would
 apply to any configuration that shrank to one voter, which the membership churn driver
 cannot reach but a library caller could construct via `initial_voters`. This is a real
 defect, recorded here and in the TDD rather than papered over. The fix is to attempt a
@@ -158,8 +164,8 @@ No ANSI colour anywhere in the CLI output, verified by the absence of escape seq
 the source. Nothing is conveyed by colour, so the tool reads identically in a pipe, a log
 file, a CI transcript and a screen reader.
 
-Exit codes are the machine-readable channel — `0` clean, `1` violation, `2` usage error, `3` undetermined —
-and CI depends on exactly that and nothing else. Every number printed is also available
+Exit codes are the machine-readable channel — `0` clean, `1` violation, `2` usage error, `3` undetermined,
+`4` nothing checked — and CI depends on exactly that and nothing else. Every number printed is also available
 structurally through `RunResult.stats`, for callers who would rather not parse text. The
 columns in `final logs` are fixed-width and stable across runs, so a diff between two runs
 is readable line by line.
