@@ -83,7 +83,7 @@ def check(
     ops.sort(key=lambda o: (o.invoke_step, o.return_step, o.client_id, o.req_id))
     n = len(ops)
     if n == 0:
-        return LinearizabilityResult(True, "empty history is trivially linearizable",
+        return LinearizabilityResult(True, "no client operation completed",
                                      linearization=[], checked_ops=0)
 
     inv = [o.invoke_step for o in ops]

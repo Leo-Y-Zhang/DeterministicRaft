@@ -286,9 +286,9 @@ commands run via `python -m deterministic_raft ...` without it.
 
 Exit codes: `0` success / no violations, `1` a violation (an invariant, or clients
 that saw something no single copy could have answered), `2` usage error, `3`
-undetermined: no violation, but the search over a client history gave up. A count
-below 1 (`--seeds`, `--steps`, `--nodes`) is a usage error, because nothing would be
-checked.
+undetermined: no violation, but the search over a client history gave up, `4` nothing
+checked: `check` ended without one client answer to look at. A count below 1 (`--seeds`,
+`--steps`, `--nodes`) is a usage error, because nothing would be checked.
 
 ## Architecture
 

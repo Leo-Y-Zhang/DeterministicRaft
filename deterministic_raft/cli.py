@@ -18,6 +18,7 @@ Exit codes:
   1  a violation of either kind (the message contains the replay command)
   2  usage error (bad arguments, a count below 1; argparse default)
   3  undetermined: no violation, but a client-view search ran out of budget
+  4  nothing checked: `check` ended without one client answer to look at
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ EXIT_OK = 0
 EXIT_VIOLATION = 1
 EXIT_USAGE = 2
 EXIT_UNDETERMINED = 3
+EXIT_NOTHING_CHECKED = 4
 
 
 def _execute(nodes: int, seed: int, faults: str, steps: int, membership: bool = False,
@@ -112,7 +114,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     print(f"deterministic_raft check: seeds 0..{args.seeds - 1} nodes={args.nodes} "
           f"faults={args.faults} steps={args.steps}")
     replays: list[str] = []  # one per violation, the first is printed at the end
-    checks = client_ops = undetermined = 0
+    checks = client_ops = undetermined = unanswered = 0
     for seed in range(args.seeds):
         try:
             result, verdict, replay = _execute(args.nodes, seed, args.faults, args.steps,
@@ -129,14 +131,20 @@ def cmd_check(args: argparse.Namespace) -> int:
         elif not verdict.linearizable:
             replays.append(replay)
             print(f"  seed {seed}: VIOLATION {_client_view(verdict, replay)}")
+        elif not verdict.checked_ops:
+            unanswered += 1
     print(f"seeds={args.seeds} faults={args.faults} invariant_checks={checks} "
           f"client_ops_checked={client_ops} "
           f"violations={len(replays)} undetermined={undetermined}")
+    if unanswered:
+        print(f"nothing checked in {unanswered} of {args.seeds} runs: no client got an answer")
     if replays:
         print("reproduce the first failure with:")
         print(f"  {replays[0]}")
         return EXIT_VIOLATION
-    return EXIT_UNDETERMINED if undetermined else EXIT_OK
+    if undetermined:
+        return EXIT_UNDETERMINED
+    return EXIT_OK if client_ops else EXIT_NOTHING_CHECKED
 
 
 def cmd_replay(args: argparse.Namespace) -> int:
@@ -204,7 +212,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="deterministic_raft",
         description="Educational Raft verified by deterministic simulation testing.",
-        epilog="exit codes: 0 ok, 1 violation, 2 usage error, 3 undetermined",
+        epilog="exit codes: 0 ok, 1 violation, 2 usage error, 3 undetermined, "
+               "4 nothing checked",
     )
     parser.add_argument("--version", action="version", version=f"deterministic_raft {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)

@@ -13,7 +13,7 @@ from deterministic_raft import cli
 from deterministic_raft.bugs import Bugs
 from deterministic_raft.cluster import Cluster
 from deterministic_raft.kv import PUT, HistoryEntry
-from deterministic_raft.linearizability import check
+from deterministic_raft.linearizability import LinearizabilityResult, check
 from deterministic_raft.shrink import UNDETERMINED, Scenario, failure_signature, shrink
 
 # Seed 2 reads stale data under this bug, and no invariant inside the nodes notices.
@@ -58,10 +58,38 @@ class TestClientViewIsAlwaysAsked:
         out = capsys.readouterr().out
         assert "violations=0 undetermined=0" in out
         assert int(out.split("client_ops_checked=")[1].split()[0]) > 0
+        assert "nothing checked" not in out
 
     def test_a_run_too_short_for_any_answer_says_so(self, capsys):
         assert cli.main(["run", "--nodes", "3", "--steps", "5"]) == cli.EXIT_OK
         assert "client view: nothing to check" in capsys.readouterr().out
+
+
+class TestNothingCheckedIsNoSuccess:
+    @pytest.mark.parametrize("argv", [["--nodes", "7", "--steps", "100"],
+                                      ["--nodes", "1", "--steps", "1000"]])
+    def test_a_sweep_without_one_client_answer(self, argv, capsys):
+        assert cli.main(["check", "--seeds", "3", *argv]) == cli.EXIT_NOTHING_CHECKED != 0
+        out = capsys.readouterr().out
+        assert "client_ops_checked=0 violations=0" in out
+        assert "nothing checked in 3 of 3 runs: no client got an answer" in out
+
+    def test_a_sweep_says_in_how_many_runs(self, capsys):
+        assert cli.main(["check", "--seeds", "8", "--faults", "chaos",
+                         "--steps", "200"]) == cli.EXIT_OK
+        assert "nothing checked in 3 of 8 runs" in capsys.readouterr().out
+
+    def test_a_violation_comes_first(self, monkeypatch, capsys):
+        monkeypatch.setattr(cli, "check", lambda history: LinearizabilityResult(False, "planted"))
+        assert cli.main(["check", "--seeds", "2", "--steps", "5"]) == cli.EXIT_VIOLATION
+        assert "nothing checked" not in capsys.readouterr().out
+
+    def test_the_report_does_not_call_it_linearizable(self, tmp_path):
+        page = tmp_path / "r.html"
+        assert cli.main(["report", "--steps", "5", "--out", str(page)]) == cli.EXIT_OK
+        text = page.read_text(encoding="utf-8")
+        assert ">NOTHING CHECKED<" in text
+        assert "linearizable" not in text.lower()
 
 
 class TestUndeterminedIsAThirdVerdict:
