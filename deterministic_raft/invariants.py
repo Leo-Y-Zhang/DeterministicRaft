@@ -3,12 +3,14 @@
 Asserts the five Raft safety properties from Figure 3 of the paper, plus commit
 index monotonicity and a per-configuration commit quorum (a newly committed entry
 must be held by a majority of the committing node's CURRENT configuration --
-membership changes make cluster majorities per-node state, never a fixed size).
+membership changes make cluster majorities per-node state, never a fixed size), and
+the state itself: whatever a node has applied, snapshotted, installed or restored must
+be what a replay of the committed log gives. The paper's properties are about logs, and
+a wrong snapshot loses committed data without a single wrong log entry.
 A violation raises InvariantViolation carrying the seed and step so the run can
 be replayed exactly.
 
-The checker only reads node state (role, term, log, commit_index, applied,
-log_version), never mutates it. Caches keyed on log_version keep the per-step
+The checker only reads node state, never mutates it. Caches keyed on log_version keep the per-step
 cost near-constant: expensive pairwise log comparisons only rerun when one of
 the logs actually changed.
 """
@@ -16,9 +18,10 @@ the logs actually changed.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Protocol
+from typing import NoReturn, Protocol
 
-from .node import LEADER, Entry
+from .kv import Command, KVStateMachine, Snapshot
+from .node import LEADER, Entry, decode_config
 
 
 class NodeView(Protocol):
@@ -41,10 +44,16 @@ class NodeView(Protocol):
     base_index: int
     base_term: int
     voters: tuple[int, ...]
+    kv: KVStateMachine
+    snapshot: Snapshot | None
 
     def last_log_index(self) -> int: ...
     def term_at(self, index: int) -> int: ...
     def entry_at(self, index: int) -> Entry: ...
+
+
+# What a snapshot must hold: the store, the client sessions and the configuration.
+Image = tuple[dict[str, str], dict[int, tuple[int, str]], tuple[int, ...]]
 
 
 class InvariantViolation(AssertionError):
@@ -60,7 +69,8 @@ class InvariantViolation(AssertionError):
 
 
 class InvariantChecker:
-    def __init__(self, seed: int, replay_hint: str = "") -> None:
+    def __init__(self, seed: int, replay_hint: str = "",
+                 initial_voters: tuple[int, ...] | None = None) -> None:
         self.seed = seed
         self.replay_hint = replay_hint or f"deterministic_raft replay --seed {seed}"
         self.checks_run = 0
@@ -82,8 +92,16 @@ class InvariantChecker:
         self._leader_snapshot: dict[int, tuple[int, int, int, list[Entry]]] = {}
         self._pair_checked: dict[tuple[int, int], tuple[int, int]] = {}
         self._completeness_checked: dict[int, tuple[int, int, int]] = {}
+        # State images: _images[i] is (store, sessions, voters) after the first i committed
+        # entries, replayed on a machine that never crashed and never saw a snapshot. It needs
+        # the starting configuration, which a cluster always gives; the log rules do not, so
+        # they can be tested without one.
+        self._replay = KVStateMachine()
+        self._images: list[Image] = (
+            [] if initial_voters is None else [({}, {}, initial_voters)])
+        self._image_checked: dict[int, tuple[int, int, int]] = {}
 
-    def _fail(self, invariant: str, detail: str, step: int) -> None:
+    def _fail(self, invariant: str, detail: str, step: int) -> NoReturn:
         raise InvariantViolation(invariant, detail, self.seed, step, self.replay_hint)
 
     def check(self, nodes: Mapping[int, NodeView], step: int, count: bool = True) -> None:
@@ -99,6 +117,8 @@ class InvariantChecker:
         self._observe_commits(nodes, ids, step)
         self._check_leader_completeness(nodes, ids, step)
         self._check_state_machine_safety(nodes, ids, step)
+        if self._images:
+            self._check_state_images(nodes, ids, step)
 
     # -- crash rebasing -------------------------------------------------------
 
@@ -275,3 +295,43 @@ class InvariantChecker:
                                f"index {logical} applied as {known!r} on one node "
                                f"but {cmd!r} on n{n.id}", step)
             self._applied_seen[i] = max(seen, top)
+
+    # -- State images: applied, snapshotted and restored state equals a replay --
+
+    def _image(self, index: int, node_id: int, step: int) -> Image:
+        """The state after the first ``index`` committed entries, replayed from the start."""
+        while len(self._images) <= index:
+            known = self.committed.get(len(self._images))
+            if known is None:
+                self._fail("StateImage",
+                           f"n{node_id} holds state up to index {index}, but index "
+                           f"{len(self._images)} was never committed", step)
+            command = known[0].command
+            self._replay.apply(Command.decode(command))
+            self._images.append((dict(self._replay.store), dict(self._replay.sessions),
+                                 decode_config(command) or self._images[-1][2]))
+        return self._images[index]
+
+    def _check_state_images(
+        self, nodes: Mapping[int, NodeView], ids: list[int], step: int
+    ) -> None:
+        for i in ids:
+            n = nodes[i]
+            top = n.base_index + len(n.applied)
+            state = (n.incarnation, n.base_index, top)
+            if self._image_checked.get(i) == state:
+                continue
+            store, sessions, _ = self._image(top, i, step)
+            if n.kv.store != store or n.kv.sessions != sessions:
+                self._fail("StateImage",
+                           f"n{i} at index {top} holds {n.kv.store} {n.kv.sessions}, but the "
+                           f"committed log gives {store} {sessions}", step)
+            snap = n.snapshot
+            if snap is not None:
+                want = self._image(snap.last_index, i, step)
+                if (snap.store, snap.sessions, snap.voters) != want:
+                    self._fail("StateImage",
+                               f"n{i} has a snapshot of index {snap.last_index} with "
+                               f"{snap.store} {snap.sessions} {snap.voters}, but the committed "
+                               f"log gives {want}", step)
+            self._image_checked[i] = state

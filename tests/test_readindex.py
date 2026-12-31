@@ -113,9 +113,9 @@ class TestNaiveReadStillCaught:
 
 # ReadIndex-enabled configs: own pinned golden matrix (default digests stay untouched).
 READINDEX_GOLDENS = {
-    (5, 2, "chaos", 4000): "d1ae4908c6212d8bf603fb1ff516b4b8718ce22fa72a0c12c066fee7488d3b7c",
-    (3, 5, "light", 3000): "45defca94401cc1f846f9a15515a4b83a96dd9939fbb6867eee86b7c5b778c52",
-    (5, 8, "chaos", 5000): "a029ba3b241ac1170dc50c6c97678262087de5c6986820f140fa23819f70191f",
+    (5, 2, "chaos", 4000): "a677e597d7324d1fce08c6fb113976424ebcb94e6d8c4f96c40b3e57d5b011f9",
+    (3, 5, "light", 3000): "55a0f8b0fbc5ff14d7aaa5d94c2128c7aa3257b32c44398a6bc6954d2a9257a8",
+    (5, 8, "chaos", 5000): "b131aa73dea5b617581f1aaceed7b363ac98f843e0dab5a762d965333d756879",
 }
 
 

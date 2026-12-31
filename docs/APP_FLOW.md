@@ -60,8 +60,8 @@ twice and compares the two event traces byte for byte.
 
 ```
 $ deterministic_raft replay --seed 7 --faults chaos --steps 4000
-attempt 1 digest: sha256:fd5cd28b418e8db42cfed9fd13a865fea54d40c7489735c14056ec9294f7ae73
-attempt 2 digest: sha256:fd5cd28b418e8db42cfed9fd13a865fea54d40c7489735c14056ec9294f7ae73
+attempt 1 digest: sha256:bb0831a329493be3c3489a6f3019dbcfacf31efbd0627c7b14402be93615f3dd
+attempt 2 digest: sha256:bb0831a329493be3c3489a6f3019dbcfacf31efbd0627c7b14402be93615f3dd
 replay verified: 6042 trace events, byte-identical
 ```
 
@@ -142,21 +142,6 @@ The `Violation → Replay → Shrink → Violation` cycle is the design centre. 
 because each pass is strictly smaller: ddmin returns a 1-minimal fault set, then the step
 budget is binary-searched down to the earliest step at which the same failure signature
 still fires.
-
-## One dead end, stated
-
-**A single-node cluster never commits.** `deterministic_raft run --nodes 1` elects `n0` leader
-and accepts client commands, but `_advance_commit` is only ever called from
-`_on_append_reply` — with no peers, no reply ever arrives, so the commit index stays at 0
-forever. Verified: 5000 steps, `submitted=3 committed=0`, `len=3`. Safety invariants hold
-trivially, so `run` reports no problem; only `check` ends with 4, nothing checked. The same stall would
-apply to any configuration that shrank to one voter, which the membership churn driver
-cannot reach but a library caller could construct via `initial_voters`. This is a real
-defect, recorded here and in the TDD rather than papered over. The fix is to attempt a
-commit after a leader's own append, not only on a reply.
-
-It is not a state a user can get *stuck* in — the command still terminates and returns an
-exit code — but the output is less useful than it looks.
 
 ## Scripting and accessibility
 

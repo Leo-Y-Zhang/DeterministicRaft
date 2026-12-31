@@ -39,7 +39,8 @@ MEMBERSHIP_INTERVAL = 100  # ms between membership-change attempts (membership m
 #                            (the window the May-2015 guard exists to make safe)
 
 # Deterministic client workload: a few clients hammering a small keyspace so operations
-# contend on the same keys (which is what makes linearizability interesting to check).
+# contend on the same keys (which is what makes linearizability interesting to check;
+# tests/test_workload.py holds the workload to it).
 # Purely counter-driven -> draws NO randomness, so recording it leaves the rng stream
 # length unchanged; only the command text (and therefore the trace digest) moves.
 WORKLOAD_CLIENTS = 3
@@ -49,14 +50,23 @@ WORKLOAD_OPS = (PUT, PUT, GET, CAS)
 
 def client_workload(client_id: int, req_id: int) -> Command:
     """The (client_id, req_id)-th client command. A pure function of its inputs (no
-    randomness), so a retry of the same request reproduces byte-identical bytes."""
+    randomness), so a retry of the same request reproduces byte-identical bytes.
+
+    The key follows the request number, so clients that are equally far along meet on one
+    key. A swap expects the value of the last put to its key in request order: it succeeds
+    when the clients ran in that order and fails when one of them got there first."""
     seq = req_id * WORKLOAD_CLIENTS + client_id
-    key = WORKLOAD_KEYS[seq % len(WORKLOAD_KEYS)]
+    key = WORKLOAD_KEYS[req_id % len(WORKLOAD_KEYS)]
     op = WORKLOAD_OPS[seq % len(WORKLOAD_OPS)]
     if op == GET:
         return Command(client_id, req_id, GET, key)
     if op == CAS:
-        return Command(client_id, req_id, CAS, key, f"v{seq}", f"v{seq - 1}" if seq else "")
+        puts = (s for s in range(seq - 1, -1, -1)
+                if WORKLOAD_OPS[s % len(WORKLOAD_OPS)] == PUT
+                and (s // WORKLOAD_CLIENTS) % len(WORKLOAD_KEYS) == req_id % len(WORKLOAD_KEYS))
+        last = next(puts, None)
+        return Command(client_id, req_id, CAS, key, f"v{seq}",
+                       "" if last is None else f"v{last}")
     return Command(client_id, req_id, PUT, key, f"v{seq}")
 
 
@@ -145,6 +155,8 @@ class Cluster:
                          f"--faults {faults}" + (" --membership" if membership else "")
                          + (f" --nemesis '{nemesis.to_json()}'"
                             if nemesis is not None and nemesis.ops else "")),
+            initial_voters=(tuple(ids) if initial_voters is None
+                            else tuple(sorted(initial_voters))),
         )
         self.stats: dict[str, int] = {
             "elections": 0, "leaders_elected": 0, "partitions": 0, "heals": 0,

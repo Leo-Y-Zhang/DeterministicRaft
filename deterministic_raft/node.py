@@ -441,6 +441,7 @@ class RaftNode:
             f"n{self.id}|index={self.last_log_index()}|term={self.term}|{command}",
         )
         self._broadcast_heartbeats()  # replicate eagerly instead of waiting a beat
+        self._commit_alone()
         return True
 
     def change_config(self, new_voters: tuple[int, ...]) -> bool:
@@ -477,6 +478,7 @@ class RaftNode:
                      f"n{self.id}|index={self.last_log_index()}|term={self.term}|"
                      + ",".join(str(v) for v in new))
         self._broadcast_heartbeats()
+        self._commit_alone()
         return True
 
     # -- message dispatch -----------------------------------------------------
@@ -741,6 +743,12 @@ class RaftNode:
                 self._set_commit_index(n)
                 self._committed_this_term = True  # commit index is now trustworthy
                 break
+
+    def _commit_alone(self) -> None:
+        """The commit rule runs when a follower answers. A leader that is the only voter gets
+        no answers and is its own majority, so it runs the rule after its own append."""
+        if self.voters == (self.id,):
+            self._advance_commit()
 
     def _set_commit_index(self, index: int) -> None:
         if index <= self.commit_index:

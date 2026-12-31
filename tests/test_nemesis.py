@@ -254,8 +254,8 @@ class TestPatternSemantics:
 
 # Nemesis-driven configs: own pinned golden digests (default goldens stay untouched).
 NEMESIS_GOLDENS = {
-    (3, 2, "none", 2500): "c9c256d22d80df28540acf01eea1607fc1b98c63fc0e5baf2e787bdf8e0546ef",
-    (5, 7, "chaos", 3000): "fecb070df42c72e092d93643e2167e372ecbd3e52b9952bed74b9f5216550772",
+    (3, 2, "none", 2500): "1055f1ed34056e4a7b8324c07c6319a939e661c68f2e29c924724d37c17f11f8",
+    (5, 7, "chaos", 3000): "e23c1ed97b8889978ac4bcadf5e943731bd95342f0388ec7da6e0af242c5b7cb",
 }
 
 
