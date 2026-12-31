@@ -5,8 +5,9 @@ index monotonicity and a per-configuration commit quorum (a newly committed entr
 must be held by a majority of the committing node's CURRENT configuration --
 membership changes make cluster majorities per-node state, never a fixed size), and
 the state itself: whatever a node has applied, snapshotted, installed or restored must
-be what a replay of the committed log gives. The paper's properties are about logs, and
-a wrong snapshot loses committed data without a single wrong log entry.
+be what a replay of the committed log gives, and its configuration the one that its own
+log and snapshot name. The paper's properties are about logs, and a wrong snapshot loses
+committed data without a single wrong log entry.
 A violation raises InvariantViolation carrying the seed and step so the run can
 be replayed exactly.
 
@@ -100,6 +101,7 @@ class InvariantChecker:
         self._images: list[Image] = (
             [] if initial_voters is None else [({}, {}, initial_voters)])
         self._image_checked: dict[int, tuple[int, int, int]] = {}
+        self._config_checked: dict[int, tuple[int, int, tuple[int, ...]]] = {}
 
     def _fail(self, invariant: str, detail: str, step: int) -> NoReturn:
         raise InvariantViolation(invariant, detail, self.seed, step, self.replay_hint)
@@ -119,6 +121,7 @@ class InvariantChecker:
         self._check_state_machine_safety(nodes, ids, step)
         if self._images:
             self._check_state_images(nodes, ids, step)
+            self._check_configurations(nodes, ids, step)
 
     # -- crash rebasing -------------------------------------------------------
 
@@ -335,3 +338,24 @@ class InvariantChecker:
                                f"{snap.store} {snap.sessions} {snap.voters}, but the committed "
                                f"log gives {want}", step)
             self._image_checked[i] = state
+
+    # -- Configuration: the one a node uses is the one its log and snapshot name
+
+    def _check_configurations(
+        self, nodes: Mapping[int, NodeView], ids: list[int], step: int
+    ) -> None:
+        """The latest configuration entry in a node's log governs it, committed or not. Without
+        one it is the configuration the committed log gives at the end of its snapshot."""
+        for i in ids:
+            n = nodes[i]
+            state = (n.incarnation, n.log_version, n.voters)
+            if self._config_checked.get(i) == state:
+                continue
+            named = (decode_config(entry.command) for entry in reversed(n.log))
+            want = (next((voters for voters in named if voters is not None), None)
+                    or self._image(n.base_index, i, step)[2])
+            if n.voters != want:
+                self._fail("Configuration",
+                           f"n{i} counts majorities in {n.voters}, but its log and snapshot "
+                           f"name {want}", step)
+            self._config_checked[i] = state

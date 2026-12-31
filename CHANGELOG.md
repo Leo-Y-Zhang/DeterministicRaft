@@ -9,9 +9,12 @@
   number and a `cas` expects the last `put` to its key. No random draw moved, so every seed
   keeps its schedule; the digests changed because the command texts did.
 - **Added: the state itself is checked after every step** against a replay of the committed
-  log: store, client sessions and configuration, applied or in a snapshot. Five planted
-  snapshot faults passed all the log rules in 40 chaos seeds each, and three of them the
-  client check too.
+  log: store and client sessions, applied or in a snapshot, and a snapshot's configuration.
+  Five planted snapshot faults passed all the log rules in 40 chaos seeds each, and three of
+  them the client check too.
+- **Added: the configuration a node counts its majorities in is checked after every step**
+  against the last configuration entry in its log, or its snapshot. Three planted faults, for
+  example a restart that forgets the configuration in the snapshot, broke no rule before.
 - **Fixed: a configuration of one voter never committed anything.** Its leader now applies
   the commit rule after its own append.
 - **Fixed: `run`, `check` and `replay` never asked what the clients saw.** They printed

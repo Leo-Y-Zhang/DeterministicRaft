@@ -53,8 +53,9 @@ def client_workload(client_id: int, req_id: int) -> Command:
     randomness), so a retry of the same request reproduces byte-identical bytes.
 
     The key follows the request number, so clients that are equally far along meet on one
-    key. A swap expects the value of the last put to its key in request order: it succeeds
-    when the clients ran in that order and fails when one of them got there first."""
+    key. A swap expects the value of the last put to its key in request order. It succeeds
+    while that value stands there, and fails when another write came first (also an earlier
+    swap that succeeded) or when that put has not arrived yet."""
     seq = req_id * WORKLOAD_CLIENTS + client_id
     key = WORKLOAD_KEYS[req_id % len(WORKLOAD_KEYS)]
     op = WORKLOAD_OPS[seq % len(WORKLOAD_OPS)]

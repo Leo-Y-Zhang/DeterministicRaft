@@ -20,6 +20,7 @@ SNAPSHOTS = RaftConfig(snapshot_threshold=8)
 real_capture = KVStateMachine.capture
 real_restore = KVStateMachine.restore
 real_install = RaftNode._on_install_snapshot
+real_rebuild = RaftNode._rebuild_config
 
 
 def loses_a_key(self: KVStateMachine) -> Any:
@@ -57,6 +58,31 @@ def test_a_wrong_snapshot_breaks_a_rule(monkeypatch: pytest.MonkeyPatch, owner: 
         for seed in range(10):
             Cluster(num_nodes=5, seed=seed, faults="chaos", config=SNAPSHOTS,
                     membership=name == "_config_at").run(5000)
+
+
+def starts_again_with_the_first_configuration(self: RaftNode) -> None:
+    self._adopt_config(self._initial_voters, 0)
+
+
+def forgets_the_snapshots_configuration(self: RaftNode) -> None:
+    snapshot, self.snapshot = self.snapshot, None
+    real_rebuild(self)
+    self.snapshot = snapshot
+
+
+def never_looks_again(self: RaftNode) -> None:
+    """An entry that is cut from the log keeps its configuration in force."""
+
+
+@pytest.mark.parametrize("fault", [starts_again_with_the_first_configuration,
+                                   forgets_the_snapshots_configuration, never_looks_again])
+def test_a_wrong_configuration_breaks_a_rule(monkeypatch: pytest.MonkeyPatch,
+                                             fault: Callable[..., None]) -> None:
+    monkeypatch.setattr(RaftNode, "_rebuild_config", fault)
+    with pytest.raises(InvariantViolation, match="Configuration"):
+        for seed in range(10):
+            Cluster(num_nodes=5, seed=seed, faults="chaos", config=SNAPSHOTS,
+                    membership=True).run(5000)
 
 
 def test_a_snapshot_of_something_never_committed_breaks_a_rule() -> None:
