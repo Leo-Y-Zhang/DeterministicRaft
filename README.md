@@ -47,13 +47,13 @@ $ deterministic_raft run --nodes 5 --seed 47 --faults chaos --steps 20000
 commands: submitted=129 committed=126 config_changes=0
 invariants: OK (20000 checks, one after every step)
 client view: linearizable (126 operations checked)
-trace digest: sha256:e922a29bdf03d040afcd645957631d08ab8f1f565d0a286b7fd9c0fef9e1df00
+trace digest: sha256:a4e49c6ba983a5f7b5ea713e37f2dbe88c82c0fc8a18bb638437de6cae488b4d
 final logs:
-  n0 up   role=leader    term=176 commit=126  applied=126  len=128  log sha256:8be4055887f1
-  n1 up   role=follower  term=177 commit=126  applied=126  len=126  log sha256:40f3fac899e1
-  n2 up   role=follower  term=176 commit=126  applied=126  len=128  log sha256:8be4055887f1
-  n3 down role=follower  term=177 commit=0    applied=0    len=126  log sha256:40f3fac899e1
-  n4 up   role=leader    term=177 commit=126  applied=126  len=126  log sha256:40f3fac899e1
+  n0 up   role=leader    term=176 commit=126  applied=126  len=128  log sha256:93b695d180b8
+  n1 up   role=follower  term=177 commit=126  applied=126  len=126  log sha256:6cc8235d1a38
+  n2 up   role=follower  term=176 commit=126  applied=126  len=128  log sha256:93b695d180b8
+  n3 down role=follower  term=177 commit=0    applied=0    len=126  log sha256:6cc8235d1a38
+  n4 up   role=leader    term=177 commit=126  applied=126  len=126  log sha256:6cc8235d1a38
 ```
 
 Read that closely — after 20,000 steps of chaos (drops, duplicates, delays,
@@ -69,7 +69,7 @@ reordering, partitions, crashes) the final frame is a safety lesson in five line
   nothing about an entry until it commits.
 - **`n3` is crashed mid-run.** Its volatile state really is gone (`commit=0`),
   but its persisted log hashes identical to the current leader's
-  (`40f3fac899e1`) — exactly what must survive a crash, and nothing more.
+  (`6cc8235d1a38`) — exactly what must survive a crash, and nothing more.
 
 That is Raft's safety guarantee, visible in a shell. Run the command yourself and
 you get this exact output; `replay` with the same arguments re-derives the same
@@ -106,6 +106,20 @@ per node and — since membership changes made majorities per-node state — a
 per-configuration commit quorum: a newly committed entry must actually be held
 by a majority of the committing node's *current* configuration.
 
+It also compares the **state**. The paper's properties are about logs, but a snapshot
+replaces log entries by the state they led to, so a snapshot that forgets a key loses
+committed data without one wrong log entry. After every step, whatever a node has
+applied, snapshotted, installed or restored must equal a replay of the committed log by
+a machine that never crashed: store and client sessions, and in a snapshot the
+configuration too. Five planted snapshot faults pass every log rule; each breaks this one.
+
+And it compares the **configuration**, the servers a node counts its majorities in. It must
+be the one that the last configuration entry in the node's own log names, or, without such
+an entry, the one the committed log gives at the end of its snapshot. A node that restarts
+with the first configuration, forgets the one in its snapshot, or keeps one that was cut
+from its log breaks this rule and, in ten chaos seeds each, no other
+(`tests/test_state_images.py`).
+
 Each property also has focused unit tests (forced log divergence and repair,
 stale leaders, split votes), plus a bounded liveness check: under
 `none`/`light` faults, submitted commands must commit within a step budget.
@@ -123,6 +137,13 @@ operations respects real-time ordering and makes every observed result legal
 every `none`/`light`/`chaos` run passes; the oracle catches the client-visible
 bugs — stale reads, acknowledged-but-lost writes, double-applied retries — that
 the internal invariants structurally cannot express.
+
+A check like this is only as good as the clients it watches. The three clients work on
+the same key at the same time, and a `cas` expects the value of the last `put` to its
+key: in 150 chaos seeds 2,857 of 4,101 operations overlap another client's operation on
+their key, and 323 of 972 swaps succeed while the others find another value there: a put
+or a swap came first, or the put they expect has not arrived yet
+(`tests/test_workload.py`).
 
 ## Testing the tester: injectable bugs
 
@@ -265,7 +286,7 @@ python -m venv .venv
 .venv/Scripts/python.exe -m pip install -e ".[dev]"   # Windows
 # .venv/bin/python -m pip install -e ".[dev]"          # Linux/macOS
 
-python -m pytest -q              # 517 tests (a longer sweep is marked slow)
+python -m pytest -q              # 535 tests (a longer sweep is marked slow)
 python -m mypy deterministic_raft      # clean (strict)
 python -m ruff check .           # clean
 
@@ -312,7 +333,7 @@ deterministic_raft/
   timeline.py         SVG timeline renderer (no dependencies)
   report.py           self-contained HTML run report
   cli.py              run / check / replay / report
-tests/                518 tests: unit, scenario, invariant sweeps, oracle, shrinker,
+tests/                536 tests: unit, scenario, invariant sweeps, oracle, shrinker,
                       nemesis, crash-restart, snapshots, ReadIndex, membership,
                       determinism goldens
 ```
@@ -344,10 +365,6 @@ Deliberately honest about the edges:
 - Liveness is checked only under bounded fault profiles — under sustained chaos,
   Raft correctly prioritizes safety over progress, so no liveness guarantee is
   asserted there.
-- **A single-voter cluster never commits.** `--nodes 1` elects a leader and accepts
-  commands, but the commit rule is only evaluated when an `AppendEntries` reply
-  arrives, and with no peers none ever does. Safety holds (trivially); nothing
-  progresses. Known defect, written up in `docs/APP_FLOW.md`.
 
 An educational project, inspired by the deterministic simulation testing of
 FoundationDB and TigerBeetle, and by Jepsen (no affiliation).
@@ -365,8 +382,6 @@ Written after the fact, from the code rather than from this README:
 
 - Joint-consensus membership (C-old,new) if a second quorum lesson ever earns its
   determinism cost.
-- Evaluate the commit rule after a leader's own append, so a single-voter
-  configuration can make progress.
 
 ## License
 

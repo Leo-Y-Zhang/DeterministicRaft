@@ -1,50 +1,50 @@
 {
   "1-0-none-500": {
-    "digest": "8e92d65f9b13956093b48610589b989cb0606ebcf8db592a2ab55dc2f20aaef2",
+    "digest": "752cfb6daee0535d2a4ff0189d2107cd98bd1f29d6794fbacaeca4d739144948",
     "rng_calls": 169
   },
   "3-1-none-2000": {
-    "digest": "d410a7864ecd5070ef9436794cbc8635343a9cdfa369612d895e36cf37f7c942",
+    "digest": "24f6c95e2c33ea45937eb2b8330d55500b5bbc9d8a8f91925bfcfca6a3404910",
     "rng_calls": 1776
   },
   "3-2-light-2000": {
-    "digest": "07229a829c9b9b90e8fa7cbdef0cfcb938ce8b1361a731a336ac4cdd03395d5a",
+    "digest": "61d43d0cbd425a765e677b162006dc11a49cb03bc71ed36be74fb9fed74b3607",
     "rng_calls": 3944
   },
   "3-7-chaos-3000": {
-    "digest": "dcb0b77be3f6e305b2f8e66a58ab7c6a65c2f72e0b517e43424339c039abaee2",
+    "digest": "29e06ee55d48147b151f112d0ecbd2915e5d8b266f1ec4fb9df1f2762930137f",
     "rng_calls": 5941
   },
   "5-0-none-2000": {
-    "digest": "e62cd71bf7f27faf56f1c641b6a49e64819e64d09630f2d0b5bfb3221ba61e66",
+    "digest": "ace3de76db4f530d775747e144a406b8dd6e8724063921e34c9f2d2e1a4b4fea",
     "rng_calls": 1900
   },
   "5-3-light-2500": {
-    "digest": "3efaf4a0234b534093a1176481079f1988a8d51fcf96d39fd9628ea2739ddccf",
+    "digest": "79b684cf381dd61f11d4a0ac5e8f43dd0481da3956c9e513e79fc60a541523ef",
     "rng_calls": 5335
   },
   "5-42-chaos-3000": {
-    "digest": "1c2471233d94510d0548dd05d087cb0903c022ed872737c2fecb2a9367472552",
+    "digest": "e33c9d1a3a261c047b9e99e374ac96e6f92c74cdc283567ee0162e18e670ca2f",
     "rng_calls": 6527
   },
   "5-7-chaos-3000": {
-    "digest": "59adc0ce5ec4cc179b34ff1ab1e199ff4d10cd72cc3c5f22080369c4a62d2c9a",
+    "digest": "b87fc2d315e0ff719088233c8b057fc0944dbfe0c35ed4e63dabae78ade89030",
     "rng_calls": 6529
   },
   "5-99-light-2500": {
-    "digest": "919fd9990f68f2636713ec89c463df40c7dd4457cce83bd1ff8f10625785151e",
+    "digest": "c5acbd1fe6b3138ae04be514712a14dc9d6a48baeabefda6cc29c653c7761903",
     "rng_calls": 5322
   },
   "7-11-chaos-3000": {
-    "digest": "4317e950f290d015b50531835e268dd178da6ae7425b9e806ea300638c6098a0",
+    "digest": "04cdb6983264570734ed5b398780305c36add7cc728fb46a6463fc8c2a8918a0",
     "rng_calls": 6705
   },
   "7-13-chaos-2500": {
-    "digest": "d3c27d25afaaa79ef0532fa5c8d296b392a108559a1c8a07f3b54a95aa9949d6",
+    "digest": "cdb9123c1012cbf5309d4100cc4576184680d263f8ad23d4a548620a982eab66",
     "rng_calls": 5725
   },
   "7-5-none-2000": {
-    "digest": "be532c7fc77a83a097eb744625ee38e602768ba270dca8465748b769829dffca",
+    "digest": "4885df0272aefefa34117bc5cf0c3d979cd5329ad177047280d0669abbf1dba6",
     "rng_calls": 1936
   }
 }

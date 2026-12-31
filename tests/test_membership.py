@@ -463,9 +463,9 @@ class TestHistoricalBugUnderChurn:
 
 # Membership-enabled configs: own pinned golden matrix (default digests stay untouched).
 MEMBERSHIP_GOLDENS = {
-    (5, 1, "chaos", 4000): "e2a45649bd89ee47d04a45a0a756ce1dadf01efdd43ee1e99e42730a912f6761",
-    (3, 4, "light", 3000): "6fb6d3d36b1df0c4505dc3a519bd72d772a3229411cc69b164b0a016a56c2678",
-    (5, 9, "chaos", 5000): "9cbe63cccdff94fbd7c4b7104acb3a9e21d964a5d0ae3e6151e2bb8dcf33882e",
+    (5, 1, "chaos", 4000): "88dd190691a9f3f207525c559f73f9e83862c210d2de82f4f494563014b3a91e",
+    (3, 4, "light", 3000): "679b3d8460511877cb1ccb373a6d5e40f1d759c9edd42d071604e016df5f5706",
+    (5, 9, "chaos", 5000): "3dc3c3b1bc192f5a82d0dc0bb7cad01846170c79f217a8e81073e1575f29f8a6",
 }
 
 

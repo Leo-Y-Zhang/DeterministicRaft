@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **Fixed: no two clients ever used the same key.** The key was picked by the client's own
+  number, so each key had one client, and a `cas` expected a value that was only ever
+  written to another key: it failed in every run (972 of 972 in 150 chaos seeds). The
+  sweeps therefore checked three separate registers. The key now follows the request
+  number and a `cas` expects the last `put` to its key. No random draw moved, so every seed
+  keeps its schedule; the digests changed because the command texts did.
+- **Added: the state itself is checked after every step** against a replay of the committed
+  log: store and client sessions, applied or in a snapshot, and a snapshot's configuration.
+  Five planted snapshot faults passed all the log rules in 40 chaos seeds each, and three of
+  them the client check too.
+- **Added: the configuration a node counts its majorities in is checked after every step**
+  against the last configuration entry in its log, or its snapshot. Three planted faults, for
+  example a restart that forgets the configuration in the snapshot, broke no rule before.
+- **Fixed: a configuration of one voter never committed anything.** Its leader now applies
+  the commit rule after its own append.
 - **Fixed: `run`, `check` and `replay` never asked what the clients saw.** They printed
   `violations=0` after the invariants alone, although a stale read is visible only in the
   client history. All commands now run the linearizability check on every run (a hundred

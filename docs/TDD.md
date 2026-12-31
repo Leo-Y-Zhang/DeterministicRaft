@@ -22,7 +22,9 @@ Three verification layers sit on top. All are pure functions drawing zero random
 enabling one cannot perturb a run:
 
 1. `invariants.py` — the paper's five safety properties plus commit-index monotonicity and
-   a per-configuration commit quorum, over node *logs*.
+   a per-configuration commit quorum, over node *logs*, and the applied or snapshotted
+   *state* against a replay of the committed log, and each node's configuration against the
+   one its own log and snapshot name.
 2. `linearizability.py` — a Wing–Gong linearize-and-remove oracle over the *client*
    history, which sees things the log invariants structurally cannot; a stale read is
    perfectly legal in every log.

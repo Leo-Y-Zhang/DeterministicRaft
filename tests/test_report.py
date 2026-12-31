@@ -50,7 +50,7 @@ def test_report_golden():
     #   RaftVerified -> DeterministicRaft reproduced
     #     73fae5b2a4bf19e12ab6269aaa92935f848888df4cd29c51be85640d41895a39
     digest = hashlib.sha256(_report().encode()).hexdigest()
-    assert digest == "2a2d09d5c3eca3823b9c5dbbf945a9e135421ce8a12a4e76038894fa098aa641"
+    assert digest == "5abab49928fcd66de958f8a0fda0345da350ee26584a9b63463216d8cafd3de3"
 
 
 def test_cli_report_writes_a_file(tmp_path):

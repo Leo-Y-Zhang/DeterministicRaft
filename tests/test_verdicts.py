@@ -67,7 +67,7 @@ class TestClientViewIsAlwaysAsked:
 
 class TestNothingCheckedIsNoSuccess:
     @pytest.mark.parametrize("argv", [["--nodes", "7", "--steps", "100"],
-                                      ["--nodes", "1", "--steps", "1000"]])
+                                      ["--nodes", "1", "--steps", "2"]])
     def test_a_sweep_without_one_client_answer(self, argv, capsys):
         assert cli.main(["check", "--seeds", "3", *argv]) == cli.EXIT_NOTHING_CHECKED != 0
         out = capsys.readouterr().out

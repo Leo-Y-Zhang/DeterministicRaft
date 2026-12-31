@@ -140,9 +140,9 @@ class TestInstallSnapshot:
 # Rebaselined once for membership: InstallSnapshot now carries the configuration in force
 # at the snapshot index (a deliberate wire-format change; message reprs feed the trace).
 SNAPSHOT_GOLDENS = {
-    (5, 1, "chaos", 4000): "b60637aa24a1a2ce774c12e662da77d6904ed147849e354cb84e4aa118121018",
-    (3, 4, "light", 3000): "bac9b391219428930fcda4d30c1080a057097f55c3e6831741624ec26c56f860",
-    (5, 9, "chaos", 5000): "045420f3aca59e0e22459a8d46edf80397f3bcbdc2bdf093ba50f1e2e9cbd095",
+    (5, 1, "chaos", 4000): "509e8883ab0102cc08c674a8e26ed73db914feead4f8bad533a70680326ad42e",
+    (3, 4, "light", 3000): "8cfb4e81b3b7ee62b367a9d5f51762167ed28d214cda190e59ad568b84a9e410",
+    (5, 9, "chaos", 5000): "443944045bce93c885bdc0205708415d9d0a630aac0c36810304a3f768c03144",
 }
 
 
